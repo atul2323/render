@@ -16,7 +16,6 @@ function getPythonCommand() {
     const venvLinux = path.join(__dirname, '.venv', 'bin', 'python');
     if (fs.existsSync(venvLinux)) return venvLinux;
     
-    // Check python3 vs python on Linux
     try {
       execSync('python3 --version', { stdio: 'ignore' });
       return 'python3';
@@ -28,27 +27,42 @@ function getPythonCommand() {
 
 const pythonCmd = getPythonCommand();
 const isLinux = process.platform !== 'win32';
-console.log(`[SkyGuardian] Python binary detected: ${pythonCmd}`);
+const pipFlag = isLinux ? '--break-system-packages' : '';
+console.log(`[SkyGuardian] Python interpreter: ${pythonCmd}`);
 
-// Ensure dependencies are installed if missing
+// Resolve requirements.txt location
+let reqPath = path.join(__dirname, 'requirements.txt');
+if (!fs.existsSync(reqPath)) {
+  const rootReq = path.join(__dirname, '..', 'requirements.txt');
+  if (fs.existsSync(rootReq)) {
+    reqPath = rootReq;
+  }
+}
+
+// Ensure dependencies are installed
 try {
-  console.log('[SkyGuardian] Checking dependencies...');
-  execSync(`${pythonCmd} -c "import fastapi, uvicorn, sqlalchemy, aiosqlite"`, { cwd: __dirname, stdio: 'ignore' });
-  console.log('[SkyGuardian] Dependencies verified.');
+  console.log('[SkyGuardian] Verifying Python packages...');
+  execSync(`${pythonCmd} -c "import fastapi, uvicorn, sqlalchemy, aiosqlite, pydantic, pydantic_settings, websockets"`, { cwd: __dirname, stdio: 'ignore' });
+  console.log('[SkyGuardian] All Python dependencies are present.');
 } catch (e) {
-  console.log('[SkyGuardian] Installing dependencies from requirements.txt...');
-  const pipFlag = isLinux ? '--break-system-packages' : '';
+  console.log('[SkyGuardian] Installing missing Python packages...');
   try {
-    execSync(`${pythonCmd} -m pip install ${pipFlag} -r requirements.txt`, { cwd: __dirname, stdio: 'inherit' });
-    console.log('[SkyGuardian] Dependencies installed successfully.');
+    if (fs.existsSync(reqPath)) {
+      console.log(`[SkyGuardian] Installing from ${reqPath}...`);
+      execSync(`${pythonCmd} -m pip install ${pipFlag} -r "${reqPath}"`, { cwd: __dirname, stdio: 'inherit' });
+    } else {
+      console.log('[SkyGuardian] Installing direct core packages...');
+      execSync(`${pythonCmd} -m pip install ${pipFlag} "fastapi>=0.110.0" "uvicorn[standard]>=0.28.0" "sqlalchemy>=2.0.25" "aiosqlite>=0.19.0" "pydantic>=2.6.0" "pydantic-settings>=2.2.0" "websockets>=12.0" "python-multipart>=0.0.9"`, { cwd: __dirname, stdio: 'inherit' });
+    }
+    console.log('[SkyGuardian] Dependencies successfully installed.');
   } catch (installErr) {
     console.warn('[SkyGuardian] Pip install notice:', installErr.message);
   }
 }
 
-// Ensure database is initialized/seeded
+// Ensure database is seeded
 try {
-  console.log('[SkyGuardian] Initializing database...');
+  console.log('[SkyGuardian] Initializing database seed...');
   execSync(`${pythonCmd} -m app.seed.seed`, {
     cwd: __dirname,
     env: { ...process.env, PYTHONPATH: __dirname },
@@ -56,10 +70,10 @@ try {
   });
   console.log('[SkyGuardian] Database ready.');
 } catch (seedErr) {
-  console.log('[SkyGuardian] Database seed notice:', seedErr.message);
+  console.log('[SkyGuardian] Database notice:', seedErr.message);
 }
 
-console.log(`[SkyGuardian] Launching FastAPI backend on port ${port}...`);
+console.log(`[SkyGuardian] Starting FastAPI uvicorn server on port ${port}...`);
 
 const env = {
   ...process.env,
@@ -76,11 +90,11 @@ const server = spawn(fullCmd, {
 });
 
 server.on('error', (err) => {
-  console.error('[SkyGuardian] Failed to start backend process:', err);
+  console.error('[SkyGuardian] Failed to start backend server:', err);
   process.exit(1);
 });
 
 server.on('exit', (code) => {
-  console.log(`[SkyGuardian] Backend process exited with code ${code}`);
+  console.log(`[SkyGuardian] Backend process terminated with code ${code}`);
   process.exit(code || 0);
 });
