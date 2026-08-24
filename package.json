@@ -1,0 +1,24 @@
+{
+  "name": "skyguardian-backend",
+  "version": "1.0.0",
+  "description": "FastAPI & WebSocket backend for Sky Guardian Flood Disaster Operations",
+  "main": "app/main.py",
+  "scripts": {
+    "start": "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8005}",
+    "dev": "uvicorn app.main:app --reload --host 0.0.0.0 --port 8005",
+    "seed": "python -m app.seed.seed",
+    "build": "pip install -r requirements.txt && python -m app.seed.seed"
+  },
+  "keywords": [
+    "fastapi",
+    "python",
+    "skyguardian",
+    "drone-telemetry",
+    "flood-disaster"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "cross-env": "^7.0.3"
+  }
+}
