@@ -1,4 +1,5 @@
-const { spawn } = require('child_process');
+#!/usr/bin/env node
+const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -11,11 +12,49 @@ function getPythonCommand() {
   if (fs.existsSync(venvLinux)) return venvLinux;
   if (fs.existsSync(venvWin)) return venvWin;
 
-  return process.platform === 'win32' ? 'py -3.11' : 'python3';
+  if (process.platform === 'win32') return 'py -3.11';
+  
+  // Test python3 vs python on Linux
+  try {
+    execSync('python3 --version', { stdio: 'ignore' });
+    return 'python3';
+  } catch {
+    return 'python';
+  }
 }
 
 const pythonCmd = getPythonCommand();
-console.log(`[SkyGuardian] Launching backend on port ${port} using: ${pythonCmd}...`);
+console.log(`[SkyGuardian] Python binary detected: ${pythonCmd}`);
+
+// Ensure dependencies are installed if missing
+try {
+  console.log('[SkyGuardian] Checking dependencies...');
+  execSync(`${pythonCmd} -c "import fastapi, uvicorn, sqlalchemy"`, { cwd: __dirname, stdio: 'ignore' });
+  console.log('[SkyGuardian] Dependencies verified.');
+} catch (e) {
+  console.log('[SkyGuardian] Installing missing dependencies from requirements.txt...');
+  try {
+    execSync(`${pythonCmd} -m pip install -r requirements.txt`, { cwd: __dirname, stdio: 'inherit' });
+    console.log('[SkyGuardian] Dependencies installed successfully.');
+  } catch (installErr) {
+    console.warn('[SkyGuardian] Warning: Pip install returned an error, attempting to proceed anyway...', installErr.message);
+  }
+}
+
+// Ensure database is initialized/seeded
+try {
+  console.log('[SkyGuardian] Running database seed...');
+  execSync(`${pythonCmd} -m app.seed.seed`, {
+    cwd: __dirname,
+    env: { ...process.env, PYTHONPATH: __dirname },
+    stdio: 'ignore'
+  });
+  console.log('[SkyGuardian] Database seed ready.');
+} catch (seedErr) {
+  console.log('[SkyGuardian] Database seed notice:', seedErr.message);
+}
+
+console.log(`[SkyGuardian] Launching FastAPI uvicorn server on port ${port}...`);
 
 const env = {
   ...process.env,
